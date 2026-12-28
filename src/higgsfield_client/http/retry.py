@@ -32,6 +32,20 @@ class RetryStrategy(ABC):
         """
         pass
 
+    def should_retry_network_error(self, attempt: int) -> bool:
+        """
+        Determine if a request that got no response should be retried.
+
+        Only called for requests that are safe to send again.
+
+        Args:
+            attempt: Current attempt number (1-based)
+
+        Returns:
+            True if the request should be retried, False otherwise
+        """
+        return attempt < self.max_retries
+
     @abstractmethod
     def get_delay(self, attempt: int) -> float:
         """
