@@ -4,6 +4,7 @@ import asyncio
 import logging
 import os
 import time
+import uuid
 from functools import cached_property
 from typing import AsyncIterator, Callable, Dict, Iterator, Optional, Tuple, TYPE_CHECKING
 
@@ -13,7 +14,11 @@ from higgsfield_client.agents.resources import AgentsResource, AsyncAgentsResour
 from higgsfield_client.auth import get_credential_key
 from higgsfield_client.http.error import raise_for_status
 from higgsfield_client.http.retry import create_default_retry_strategy
-from higgsfield_client.http.transport import AsyncHttpTransport, HttpTransport
+from higgsfield_client.http.transport import (
+    AsyncHttpTransport,
+    HttpTransport,
+    IDEMPOTENCY_HEADER,
+)
 from higgsfield_client.mixins import UploadMixin
 from higgsfield_client.types_ import (
     AnyJSON,
@@ -207,21 +212,34 @@ class SyncClient(UploadMixin):
         arguments: AnyJSON,
         *,
         webhook_url: str | None = None,
+        idempotency_key: str | None = None,
     ) -> SyncRequestController:
         """
         This method sends your arguments (as JSON) to the application endpoint and
         returns a request controller that allows you to monitor the request status
         and retrieve results once processing is complete.
 
+        Args:
+            application: The name or identifier of the application to run.
+            arguments: Dictionary of parameters to pass to the application.
+            webhook_url: Optional URL that is called when the request completes.
+            idempotency_key: Optional key that identifies this generation. A new one is
+                created for each call. Pass your own to repeat a submit from an earlier
+                call or process without creating a second generation.
+
         Returns:
             SyncRequestController: A controller object to manage and track the request.
         """
         url = get_url(application, webhook_url)
 
+        if idempotency_key is None:
+            idempotency_key = str(uuid.uuid4())
+
         response = self._transport.request(
             'POST',
             url,
             json=arguments,
+            headers={IDEMPOTENCY_HEADER: idempotency_key},
             timeout=self.timeout,
         )
 
@@ -242,6 +260,7 @@ class SyncClient(UploadMixin):
         *,
         on_enqueue: Optional[Callable[[str], None]] = None,
         on_queue_update: Optional[Callable[[Status], None]] = None,
+        idempotency_key: str | None = None,
     ) -> AnyJSON:
         """
         Submit a request and wait for it to complete, returning the final result.
@@ -252,11 +271,16 @@ class SyncClient(UploadMixin):
             arguments: Dictionary of parameters to pass to the application.
             on_enqueue: Optional callback invoked when the request is enqueued.
             on_queue_update: Optional callback that receives the current status during polling until the request completes.
+            idempotency_key: Optional key that identifies this generation. See `submit`.
 
         Returns:
             AnyJSON: The JSON response of the completed request.
         """  # noqa: E501
-        request_controller = self.submit(application=application, arguments=arguments)
+        request_controller = self.submit(
+            application=application,
+            arguments=arguments,
+            idempotency_key=idempotency_key,
+        )
 
         if on_enqueue is not None:
             on_enqueue(request_controller.request_id)
@@ -437,21 +461,34 @@ class AsyncClient(UploadMixin):
         arguments: AnyJSON,
         *,
         webhook_url: str | None = None,
+        idempotency_key: str | None = None,
     ) -> AsyncRequestController:
         """
         This method sends your arguments (as JSON) to the application endpoint and
         returns a request controller that allows you to monitor the request status
         and retrieve results once processing is complete.
 
+        Args:
+            application: The name or identifier of the application to run.
+            arguments: Dictionary of parameters to pass to the application.
+            webhook_url: Optional URL that is called when the request completes.
+            idempotency_key: Optional key that identifies this generation. A new one is
+                created for each call. Pass your own to repeat a submit from an earlier
+                call or process without creating a second generation.
+
         Returns:
             AsyncRequestController: A controller object to manage and track the request.
         """
         url = get_url(application, webhook_url)
 
+        if idempotency_key is None:
+            idempotency_key = str(uuid.uuid4())
+
         response = await self._transport.request(
             'POST',
             url,
             json=arguments,
+            headers={IDEMPOTENCY_HEADER: idempotency_key},
             timeout=self.timeout,
         )
 
@@ -472,6 +509,7 @@ class AsyncClient(UploadMixin):
         *,
         on_enqueue: Optional[Callable[[str], None]] = None,
         on_queue_update: Optional[Callable[[Status], None]] = None,
+        idempotency_key: str | None = None,
     ) -> AnyJSON:
         """
         Submit a request and wait for it to complete, returning the final result.
@@ -482,11 +520,16 @@ class AsyncClient(UploadMixin):
             arguments: Dictionary of parameters to pass to the application.
             on_enqueue: Optional callback invoked when the request is enqueued.
             on_queue_update: Optional callback that receives the current status during polling until the request completes.
+            idempotency_key: Optional key that identifies this generation. See `submit`.
 
         Returns:
             AnyJSON: The JSON response of the completed request.
         """  # noqa: E501
-        request_controller = await self.submit(application=application, arguments=arguments)
+        request_controller = await self.submit(
+            application=application,
+            arguments=arguments,
+            idempotency_key=idempotency_key,
+        )
 
         if on_enqueue is not None:
             on_enqueue(request_controller.request_id)

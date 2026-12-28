@@ -342,6 +342,32 @@ asyncio.run(main())
 ```
 
 
+## Retries
+
+Every submit carries an [`Idempotency-Key`](https://docs.higgsfield.ai/docs/concepts/idempotency),
+so a retry returns the original request instead of creating and charging for another one.
+The client makes up to 3 attempts after a `408`, `429` or `5xx`, a timeout or a lost connection.
+Status checks are retried the same way.
+
+A new key is created for each call. If your process can restart in the middle of a submit,
+save your own key first and pass it again to get the same request back:
+
+```python
+import uuid
+
+import higgsfield_client
+
+key = str(uuid.uuid4())  # Save this with your job
+
+request_controller = higgsfield_client.submit(
+    'bytedance/seedream/v4/text-to-image',
+    arguments={'prompt': 'Football ball'},
+    idempotency_key=key,
+)
+```
+
+Use a new key when you want a new generation, even if the arguments are the same.
+
 ## File Uploads
 
 Upload files to use in your requests:
